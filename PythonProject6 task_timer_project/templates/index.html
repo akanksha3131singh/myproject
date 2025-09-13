@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Task Timer Tracker</title>
+<style>
+/* ... your CSS from previous code ... */
+</style>
+</head>
+<body>
+
+<h1>Task Timer Tracker</h1>
+
+<input type="text" id="taskInput" placeholder="Enter task name">
+<select id="categorySelect">
+  <option value="Study">Study</option>
+  <option value="Coding">Coding</option>
+  <option value="Project">Project</option>
+  <option value="Break">Break</option>
+</select>
+<button id="addTask">Add Task</button>
+
+<div id="taskList"></div>
+<div id="summary">
+  <h2>Summary of Time per Category</h2>
+  <table id="summary-table">
+    <thead>
+      <tr><th>Category</th><th>Total Time</th></tr>
+    </thead>
+    <tbody id="summary-body"></tbody>
+  </table>
+</div>
+
+<script>
+function formatTime(ms){
+  const seconds = Math.floor(ms/1000)%60;
+  const minutes = Math.floor(ms/60000)%60;
+  const hours = Math.floor(ms/3600000);
+  return `${hours.toString().padStart(2,'0')}:${minutes.toString().padStart(2,'0')}:${seconds.toString().padStart(2,'0')}`;
+}
+
+async function fetchTasks(){
+  const res = await fetch('/get_tasks');
+  const tasks = await res.json();
+  renderTasks(tasks);
+}
+
+async function addTask(){
+  const name = document.getElementById('taskInput').value.trim();
+  const category = document.getElementById('categorySelect').value;
+  if(!name) return;
+  await fetch('/add_task', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name, category})
+  });
+  document.getElementById('taskInput').value='';
+  fetchTasks();
+}
+
+async function updateTask(index, action){
+  await fetch('/update_task', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({index, action})
+  });
+  fetchTasks();
+}
+
+function renderTasks(tasks){
+  const list = document.getElementById('taskList');
+  list.innerHTML='';
+  const categoryTotals={};
+  tasks.forEach((task,index)=>{
+    const totalTime = task.time + (task.running ? (Date.now() - task.startTime):0);
+
+    const taskDiv = document.createElement('div');
+    taskDiv.className='task';
+
+    const header = document.createElement('div');
+    header.className='task-header';
+
+    const info = document.createElement('div');
+    info.className='task-info';
+    info.textContent=`[${task.category}] ${task.name}`;
+
+    const timeSpan=document.createElement('span');
+    timeSpan.className='time';
+    timeSpan.textContent=formatTime(totalTime);
+
+    const btnDiv=document.createElement('div');
+    btnDiv.className='buttons';
+
+    const startBtn=document.createElement('button');
+    startBtn.textContent=task.running?'Pause':'Start';
+    startBtn.onclick=()=>updateTask(index,'toggle');
+
+    const resetBtn=document.createElement('button');
+    resetBtn.textContent='Reset';
+    resetBtn.onclick=()=>updateTask(index,'reset');
+
+    const delBtn=document.createElement('button');
+    delBtn.textContent='Delete';
+    delBtn.onclick=()=>updateTask(index,'delete');
+
+    btnDiv.appendChild(startBtn);
+    btnDiv.appendChild(resetBtn);
+    btnDiv.appendChild(delBtn);
+
+    header.appendChild(info);
+    header.appendChild(timeSpan);
+    header.appendChild(btnDiv);
+
+    taskDiv.appendChild(header);
+    list.appendChild(taskDiv);
+
+    categoryTotals[task.category]=(categoryTotals[task.category]||0)+totalTime;
+  });
+
+  const summaryBody=document.getElementById('summary-body');
+  summaryBody.innerHTML='';
+  for(const cat in categoryTotals){
+    const tr=document.createElement('tr');
+    const tdCat=document.createElement('td'); tdCat.textContent=cat;
+    const tdTime=document.createElement('td'); tdTime.textContent=formatTime(categoryTotals[cat]);
+    tr.appendChild(tdCat); tr.appendChild(tdTime);
+    summaryBody.appendChild(tr);
+  }
+}
+
+document.getElementById('addTask').addEventListener('click',addTask);
+setInterval(fetchTasks,1000);
+fetchTasks();
+</script>
+
+</body>
+</html>
